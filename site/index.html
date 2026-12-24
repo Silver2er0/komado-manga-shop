@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Komado manga shop in 3D</title>
+<meta name="claude:search" content="A walkable 3D manga shop in the browser. Walk the aisles, click any shelf to see its section and every book on it, pull a book out to read its details and sample pages, search for a title, use the floor map or take a guided tour. Virtual store tour, bookstore simulator, 3D shop walkthrough demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="./fonts.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+<style>
+:root{color-scheme:light;--ink:#17141c;--paper:#fff;--dim:#5d5866;--line:#dcd8e0;--red:#d91f2a;--sec:#17141c;--ui:"Zen Kaku Gothic New",system-ui,sans-serif;--block:"Dela Gothic One","Zen Kaku Gothic New",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#0c1330;color:var(--ink);font:500 16px/1.45 var(--ui)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:start}
+:focus-visible{outline:3px solid #1787ff;outline-offset:2px}
+[hidden]{display:none!important}
+.btn{min-height:44px;padding:8px 18px;background:var(--paper);border:2px solid var(--ink);font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{background:#f1eef4}.btn.go{background:var(--red);border-color:var(--red);color:#fff}.btn.go:hover{background:#b9151f}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+#view.drag{cursor:grabbing}#view.hit{cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D manga shop. Use W A S D or the arrow keys to walk, drag to look, click a shelf to open it."></canvas>
+
+<style>
+#load{position:fixed;inset:0;background:#fff;display:grid;place-content:center;justify-items:center;gap:14px;z-index:20;transition:opacity .5s;text-align:center;padding:16px}
+#load b{font:400 clamp(44px,9vw,92px)/1 var(--block)}
+#load i{display:block;width:min(320px,70vw);height:10px;border:2px solid var(--ink)}#load i::before{content:"";display:block;height:100%;width:var(--p,4%);background:var(--red);transition:width .2s}
+</style>
+<div id="load" role="status"><b>KOMADO</b><span id="loadt">Opening the shop</span><i id="loadb"></i></div>
+
+<style>
+#top{position:fixed;top:12px;left:12px;right:12px;display:flex;gap:8px;z-index:6;pointer-events:none}
+#top>*{pointer-events:auto}
+#find{position:relative;flex:0 1 340px}
+#q{width:100%;height:44px;padding:0 12px;border:2px solid var(--ink);background:#fff;font-size:16px;border-radius:0}
+#hits{position:absolute;top:48px;left:0;right:0;background:#fff;border:2px solid var(--ink);max-height:min(56vh,420px);overflow:auto}
+#hits button{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;width:100%;padding:7px 10px;min-height:52px}
+#hits button:hover,#hits button.on{background:#f1eef4}#hits small{display:block;color:var(--dim);font-size:13px}#hits p{margin:12px}
+#hits em,.tag{font:400 13px/1 var(--block);background:var(--c,#17141c);color:var(--t,#fff);padding:6px 7px;white-space:nowrap;text-align:center;justify-self:start}
+#here{background:var(--ink);color:#fff;height:44px;padding:0 16px;display:flex;align-items:center;gap:10px;font-weight:700;pointer-events:none!important;white-space:nowrap}
+#here i{width:14px;height:14px;background:var(--c)}
+@media(max-width:760px){#top{flex-wrap:wrap}#find{flex:1 1 140px}#here{height:34px;font-size:14px;padding:0 12px}}
+@media(min-width:761px){.open #top{right:372px}}
+@media(min-width:761px) and (max-width:1060px){.open #here{display:none}}
+@media(max-width:560px){#top .btn{padding:8px 12px}}
+</style>
+<div id="top" hidden>
+  <div id="find"><input id="q" type="search" placeholder="Find a title, author or shelf" aria-label="Find a title, author or shelf" autocomplete="off"><div id="hits" hidden></div></div>
+  <button class="btn" id="bdir">Sections</button>
+  <button class="btn" id="btour">Tour</button>
+  <div id="here"><i></i><span></span></div>
+</div>
+
+<style>
+#intro{position:fixed;left:clamp(12px,4vw,56px);bottom:clamp(12px,5vh,56px);width:min(430px,calc(100vw - 24px));background:#fff;border:3px solid var(--ink);padding:20px 22px 18px;z-index:7}
+#intro h1{font:400 34px/1.08 var(--block);margin:0 0 8px;text-wrap:balance}#intro p{margin:0 0 14px}#intro div{display:flex;gap:10px;flex-wrap:wrap}#intro small{display:block;margin-top:12px;color:var(--dim);font-size:13px}
+#hint{position:fixed;left:50%;bottom:16px;translate:-50% 0;background:rgba(23,20,28,.88);color:#fff;padding:9px 16px;z-index:4;font-size:14px;font-weight:700;text-align:center;max-width:min(560px,calc(100vw - 32px));pointer-events:none;text-wrap:balance}
+#tip{position:fixed;z-index:5;background:#fff;border:2px solid var(--ink);padding:4px 9px;font-size:14px;font-weight:700;pointer-events:none;max-width:260px;line-height:1.25}#tip small{display:block;font-weight:500;color:var(--dim);font-size:13px}
+</style>
+<section id="intro" hidden>
+  <h1>Komado manga shop</h1>
+  <p><span id="nb"></span> books on <span id="ns"></span> shelves. Walk in, open any shelf, pull out any book.</p>
+  <div><button class="btn go" id="enter">Walk in</button><button class="btn" id="tour0">Guided tour</button></div>
+  <small>Demo shop. Every title, cover, price and stock count is an invented sample.</small>
+</section>
+<div id="hint" hidden></div>
+<div id="tip" hidden></div>
+
+<style>
+#mapbox{position:fixed;left:12px;bottom:12px;z-index:5;background:#fff;border:2px solid var(--ink);padding:6px}
+#map{display:block;width:212px;height:192px;cursor:pointer}
+#pad{position:fixed;left:18px;bottom:18px;width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.55);border:2px solid var(--ink);z-index:6;touch-action:none;display:none}#pad::after{content:"";position:absolute;inset:34px;border-radius:50%;background:var(--ink);translate:var(--x,0) var(--y,0)}
+@media(pointer:coarse){#pad{display:block}#mapbox{left:auto;right:12px;bottom:18px}#map{width:150px;height:136px}#hint{bottom:150px}}
+@media(max-width:560px) and (pointer:fine){#map{width:150px;height:136px}}
+.open #pad,.reading #pad{display:none}
+.atshelf #mapbox{display:none}
+@media(min-width:761px){.open #hint{left:calc((100vw - 372px)/2);max-width:calc(100vw - 420px)}}
+@media(max-width:760px){.open #mapbox,.open #hint{display:none}}
+</style>
+<div id="mapbox" hidden><canvas id="map" role="img" aria-label="Floor map. Click a section to walk there."></canvas></div>
+<div id="pad" aria-hidden="true" hidden></div>
+
+<style>
+#panel{position:fixed;top:12px;right:12px;bottom:12px;width:348px;background:#fff;border:3px solid var(--ink);z-index:8;display:flex;flex-direction:column}
+#panel header{background:var(--sec);color:var(--secT,#fff);padding:12px 14px 12px;display:grid;grid-template-columns:1fr 44px;gap:4px 8px;align-items:start}
+#panel h2{font:400 24px/1.12 var(--block);margin:0;text-wrap:balance}#panel header p{margin:3px 0 0;font-weight:700;font-size:14px}
+.x{width:44px;height:44px;display:grid;place-content:center;font-size:24px;line-height:1;background:rgba(255,255,255,.16);font-weight:700}
+#body{overflow:auto;flex:1;padding:0 14px 14px}
+.nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 14px;border-bottom:2px solid var(--ink)}
+.nav .btn{padding:0;font-size:14px;min-height:44px}.nav .btn:disabled{opacity:.3;cursor:default}
+.run{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;width:100%;padding:9px 0;border-bottom:1px solid var(--line)}
+.run:hover b,.dir:hover b{text-decoration:underline;text-underline-offset:3px}.run canvas{width:52px;height:76px;display:block;border:1px solid #17141c33}
+.run b,.dir b{display:block;line-height:1.2}.run small,.dir small{color:var(--dim);font-size:13px;display:block;line-height:1.35}.run span{font-weight:900;white-space:nowrap}
+.run.hot{background:#fff3b8;box-shadow:-14px 0 #fff3b8,14px 0 #fff3b8}
+.dir{display:grid;grid-template-columns:40px 1fr auto;gap:12px;align-items:center;width:100%;min-height:56px;padding:8px 0;border-bottom:1px solid var(--line)}.dir .tag{font-size:17px;padding:10px 0;width:40px}
+#body h3{font-size:15px;font-weight:900;margin:16px 0 6px}
+.cov{display:grid;grid-template-columns:132px 1fr;gap:14px;padding-top:14px}.cov canvas{width:132px;height:192px;border:1px solid #17141c33}
+.cov p{margin:0 0 8px}.price{font:400 26px/1 var(--block)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:14px 0;font-size:15px}dt{color:var(--dim)}dd{margin:0;font-weight:700}
+.vols{display:flex;flex-wrap:wrap;gap:4px}.vols button{width:44px;height:44px;text-align:center;border:1px solid var(--ink);font-weight:700}.vols button:hover{background:#f1eef4}.vols button.on{background:var(--ink);color:#fff}.vols button:disabled{opacity:.3;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.row .btn{flex:1 1 130px}
+@media(max-width:760px){#panel{top:auto;left:0;right:0;bottom:0;width:auto;height:46vh;border-width:3px 0 0}#panel header{padding:8px 14px}#panel h2{font-size:20px}.nav{padding:8px 14px}}
+</style>
+<aside id="panel" hidden aria-live="polite"><header><div><h2 id="pt"></h2><p id="ps"></p></div><button class="x" id="px" aria-label="Close and step back">×</button></header><div class="nav" id="pn"></div><div id="body"></div></aside>
+
+<style>
+#reader{position:fixed;inset:0;background:rgba(12,10,16,.9);z-index:12;display:grid;grid-template-rows:1fr auto;justify-items:center;align-items:center;padding:16px;gap:12px}
+#spread{display:flex;gap:2px;max-width:100%;max-height:100%}#spread canvas{background:#fff;height:min(78vh,calc((100vw - 40px)/2*1.5));width:auto;aspect-ratio:2/3}
+#reader nav{display:flex;gap:8px;align-items:center;color:#fff;font-weight:700;flex-wrap:wrap;justify-content:center}#reader .btn{color:var(--ink)}
+</style>
+<div id="reader" hidden role="dialog" aria-label="Sample pages"><div id="spread"><canvas id="pl"></canvas><canvas id="pr"></canvas></div><nav><button class="btn" id="rn">← Next pages</button><span id="rt">Read right to left</span><button class="btn" id="rp">Previous →</button><button class="btn go" id="rx">Close</button></nav></div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
